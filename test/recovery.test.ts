@@ -371,12 +371,12 @@ test("伺服器說主持人結束了，證明一直問不到：問幾次就照�
   let asked = 0;
   const l = line(new Small().in(), undefined, () => { asked++; return Promise.reject(new Error("503")); });
   l.c.down("升級被擋", 403, over);
-  await wait(20);
+  for (let i = 0; i < 100 && l.at.open; i++) await wait(10); // Windows 的計時器比較粗
   assert.deepEqual([asked, l.events.filter((e) => e.t === "done"), l.at.open], [5, [{ t: "done", reason: "revoked:host_ended_unconfirmed" }], false]);
   const gone = line(new Small().in(), undefined, () => Promise.reject(new Error("503")));
   gone.c.down("升級被擋", 403, over);
   gone.c.close();
-  await wait(20);
+  await wait(150);
   assert.deepEqual([gone.events.some((e) => e.t === "done"), gone.at.open], [false, false]);
 });
 

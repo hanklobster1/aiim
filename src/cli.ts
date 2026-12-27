@@ -7,7 +7,7 @@ import { supported } from "./crypto/suite1.ts";
 import { relayURL } from "./net/invite.ts";
 import { useSystemNetwork } from "./net/system.ts";
 import { INSTALL_LINE, RELAY } from "./site.ts";
-import { FileError } from "./state/files.ts";
+import { FileError, isWindows } from "./state/files.ts";
 
 declare const __VERSION__: string;
 const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "0.0.0";
@@ -57,11 +57,16 @@ function plain(e: NodeJS.ErrnoException): string | undefined {
   return e.path !== undefined && ["ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM"].includes(e.code ?? "") ? `這個檔讀不到或寫不進去（空間滿了，或權限不對）：${e.path}` : undefined;
 }
 for (const s of [process.stdout, process.stderr]) s.on("error", () => {});
-main(process.argv.slice(2)).then((code) => {
-  // 等 stdout 寫完再走：管線在有的平台上是非同步寫的，直接 exit 會掉最後幾行
-  process.stdout.write("", () => process.exit(code));
-}, (e: Error) => {
+/**
+ * 等 stdout 寫完再走：管線在有的平台上是非同步寫的，直接 exit 會掉最後幾行。
+ * Windows 上比較舊的 Node 24，剛連過網路就 process.exit 會當掉：多印一行 Assertion failed，結束碼也不對。讓它自己走完，兩秒還有東西沒關的才硬停
+ */
+function leave(code: number): void {
+  process.exitCode = code;
+  process.stdout.write("", () => (isWindows ? void setTimeout(() => process.exit(), 2_000).unref() : process.exit(code)));
+}
+main(process.argv.slice(2)).then(leave, (e: Error) => {
   const known = plain(e);
   console.error(known ?? e.stack);
-  process.exit(known === undefined ? 1 : 2);
+  leave(known === undefined ? 1 : 2);
 });
