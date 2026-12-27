@@ -1,0 +1,64 @@
+# On each system: types, tests, the build, then the installer the way somebody would use it. The protocol document. At the end: did all of them build the same bytes?
+name: ci
+on: { push: { branches: [main] }, pull_request: {}, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, windows-latest, macos-latest], node: ["24.15", "26"] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    env: { AIIM_TEST_PATH: "1" } # these machines are thrown away, so the Windows tests may change the PATH
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "${{ matrix.node }}" }
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build && npm run release
+      - name: the built file, not the source
+        run: node --test test/cli.test.ts test/doctor.test.ts
+        env: { AIIM_CLI: dist/aiim.mjs }
+      # Install, join, answer, stop, open again, update, remove: once as somebody without Node, whose name has a space, Chinese and a quote in it; once plainly
+      - name: as a user, sh
+        if: runner.os != 'Windows'
+        run: node test/as-a-user.ts sh && node test/as-a-user.ts sh --own-node --plain
+      - name: as a user, Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        run: node test/as-a-user.ts powershell && node test/as-a-user.ts powershell --own-node --plain
+      - name: as a user, PowerShell 7
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: node test/as-a-user.ts pwsh && node test/as-a-user.ts pwsh --own-node --plain
+      - name: as a user, Command Prompt
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: node test/as-a-user.ts cmd && node test/as-a-user.ts cmd --own-node --plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "site-${{ matrix.os }}-${{ matrix.node }}", path: dist/site, if-no-files-found: error }
+  spec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: the two languages of the protocol document say the same
+        run: python3 docs/check_sync.py
+      - name: a member written from that document alone agrees with every test vector
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --require-hashes --only-binary :all: -r examples/ci-requirements.txt
+          "$RUNNER_TEMP/py/bin/python" examples/member.py
+  same:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - run: |
+          for d in site-*/; do (cd "$d" && sha256sum *) > "${d%/}.list"; done
+          cat site-ubuntu-latest-26.list
+          [ "$(ls site-*.list | wc -l)" -eq 6 ] || { echo "::error::a system is missing"; exit 1; }
+          for l in site-*.list; do cmp site-ubuntu-latest-26.list "$l" || { echo "::error::not the same: $l"; cat "$l"; exit 1; }; done

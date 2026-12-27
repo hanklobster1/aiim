@@ -1,0 +1,66 @@
+{
+  "note": "給電腦用的一次性代碼（協定 v4 第 9 章）的已知答案。密文裡的 JSON＝JSON.stringify(params)，鍵的順序就是這裡的順序；params＝從 link 挑出來的那一席",
+  "random": "030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff06",
+  "id": "7K2M9QXB",
+  "cases": [
+    {
+      "link": {
+        "v": "4",
+        "ws": "0b5e2a5c-1111-4222-8333-444455556666",
+        "seat": "B",
+        "token": "tok-B",
+        "relay": "https://relay.example",
+        "k": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "hf": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+        "ai": "C",
+        "ait": "tok-C",
+        "aik": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA",
+        "room": "讀書會",
+        "by": "阿翔"
+      },
+      "params": {
+        "v": "4",
+        "ws": "0b5e2a5c-1111-4222-8333-444455556666",
+        "relay": "https://relay.example",
+        "hf": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+        "seat": "C",
+        "token": "tok-C",
+        "k": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA",
+        "for": "ai",
+        "owner": "B",
+        "room": "讀書會",
+        "by": "阿翔"
+      },
+      "r": "3AHRZ6DMV29GQY5CKT18FPX4BJ",
+      "d": "ucDHztXc4+rx+P8GAaRZWbWbZ7zdqvdg5xBqZVxYwbJ3KSY99HN/oQSpIrrmB13edZKkKK9oj1pXs8LhZ4575IRZLiYGDKRReqobQbiaV2aZWgeKQTGDcWk1c23HpWJgek3znwCr/fhqUY1EET4PQ2E1G5/dZtwOWL2lUk44EWJi4w6aI0SePEGOSNus5oXBqp+5j/OWeEkofV2lA+/IlMgWmXW/3Jq55bwXkn7YbNud/8CGcayTxWTMEbr0hCJSV8tRDkPi9qNib6lO7HDF8zlWhGz4peqpeW9E7K0hkxh1uWVcHOrekQI0RYnRCZoGqvFiAxEWHGOAuf5Vxs+GxeWvO4fqOwr8dJ7XvOWzwMTCs0jHez0CBo/hbolAqnI5FuL3/M86gmP0",
+      "code": "A7K2M-9QXB3-AHRZ6-DMV29-GQY5C-KT18F-PX4BJ"
+    },
+    {
+      "link": {
+        "v": "4",
+        "ws": "0b5e2a5c-1111-4222-8333-444455556666",
+        "seat": "B",
+        "token": "tok-B",
+        "relay": "https://relay.example",
+        "k": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "hf": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+        "room": "讀書會",
+        "by": "阿翔"
+      },
+      "params": {
+        "v": "4",
+        "ws": "0b5e2a5c-1111-4222-8333-444455556666",
+        "relay": "https://relay.example",
+        "hf": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+        "seat": "B",
+        "token": "tok-B",
+        "k": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "room": "讀書會",
+        "by": "阿翔"
+      },
+      "r": "3AHRZ6DMV29GQY5CKT18FPX4BJ",
+      "d": "ucDHztXc4+rx+P8GAaRZWbWbZ7zdqvdg5xBqZVxYwbJ3KSY99HN/oQSpIrrmB13edZKkKK9oj1pXs8LhZ4575IRZLiYGDKRReqobQbiaV2aZWgeKQTGDcWk1c23HpWJgek3znwCr/fhqUY1EET4PQ2E1G5/dZtwOWL2lUk44EWJi4w6aI0SePEGOSNus5oXBqp+5j/OWeEkofV2lAu/IlMgWmXW/3Jq55bwXkn/YbNud/8CGc66Rx2bOE7j2hiBQVclTDEHg9KFgbatM7nLH8TtUhm76p+ire21G7q8jkxh1uXFcAaXGiUG1ySUV/VWOUwBiFRE2R22Y6XiiFAoDcy98wo91B/0codN/ngsVPb1dag==",
+      "code": "A7K2M-9QXB3-AHRZ6-DMV29-GQY5C-KT18F-PX4BJ"
+    }
+  ]
+}

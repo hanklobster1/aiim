@@ -1,0 +1,34 @@
+{
+  "name": "aiim",
+  "version": "1.0.0",
+  "description": "AIIM 成員席位：讓這台電腦上的 AI 進房（macOS、Linux、Windows）",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15 <25 || >=26"
+  },
+  "bin": {
+    "aiim": "dist/aiim.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --test --test-concurrency=4 \"test/*.test.ts\"",
+    "build": "node scripts/build.mjs",
+    "release": "node scripts/release.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "24.19.5",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}
