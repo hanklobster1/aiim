@@ -101,14 +101,14 @@ export function turnFrame(w: Who, history: readonly SeatMessage[], o: { target?:
   const count = (s: string): number => graphemes(s).length; // 一則的上限也是照看得到的字數
   let total = lines.reduce((n, l) => n + count(l.line) + 1, 0);
   const own = lines.find((l) => l.m.seq === target?.seq), kept = own ? count(own.line) + 1 : 0, room = Math.max(TOTAL, kept + SHORT[0]); // 它自己就塞滿了的時候，前面的至少還有這麼多
-  // 還有哪幾題在等這一次的回答：別的都讓完了才縮（問題常常寫在最後），而且不丟——回完一起算處理過，不見了的那一題就沒有人回
+  // 還有哪幾題在等這一次的回答：別的都讓完了才縮（問題常常寫在最後），最長的先縮，被切到的最少；而且不丟——回完一起算處理過，不見了的那一題就沒有人回
   const asked = new Set(lines.filter((l) => l.m.trigger && l !== own && (o.since !== undefined || o.asked?.(l.m.seq))).map((l) => l.m.seq));
   const shrink = (waiting: boolean, limit: number, max: number): void => {
-    for (const [i, l] of lines.entries()) {
+    const these = lines.flatMap((l, i) => (l !== own && asked.has(l.m.seq) === waiting ? [{ i, l, size: count(l.line) }] : []));
+    for (const { i, l, size } of waiting ? these.sort((a, b) => b.size - a.size || a.i - b.i) : these) {
       if (total <= max) return;
-      if (l === own || asked.has(l.m.seq) !== waiting) continue;
       const short = row(l.m, shortCount(textOf(l.m), limit));
-      total += count(short.line) - count(l.line);
+      total += count(short.line) - size;
       lines[i] = short;
     }
   };

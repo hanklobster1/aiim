@@ -50,6 +50,8 @@ test("貼一大段、問題在最後：要回的那一則整則都在；放不�
   };
   const end = open([2, 3], log.slice(0, 8_000), `${'"A","B","C"\n'.repeat(200)}@C 請把 apple 翻成中文`, rows(820)); // 別的讓開就放得下：寫在最後的問題不能被切掉
   assert.ok(end.length === 2 && end[0]!.includes("apple") && !cut(end[0]!), String(end.map((m) => m.length)));
+  const got = (what: string, n: number): string => `@C ${what}\n${"GET /v1/items OK 200\n".repeat(n)}`, three = open([1, 2, 3], `${'"A","B","C"\n'.repeat(200)}@C 請把 apple 翻成中文`, got("找出錯誤", 1_050), got("整理下面的紀錄", 900)); // 縮最長的那一題就放得下：短的不動
+  assert.ok(three.length === 3 && three[0]!.includes("apple") && cut(three[1]!) && three[1]!.includes("找出錯誤"), String(three.map((m) => m.length)));
   const eight = open([1, 2, 3, 4, 5, 6, 7, 8], ...Array.from({ length: 6 }, (_, i) => `@C 第 ${i + 1} 題`), rows(200), rows(1_200)), all = Array.from({ length: 20 }, (_, i) => i + 1), dozen = open(all, ...all.slice(1).map(() => log), "@C 最後一題");
   assert.ok(eight.length === 8 && eight[0]!.includes("第 1 題</msg>"), String(eight.length));
   assert.ok(dozen.length === 20 && dozen.join("").length < 100_000 && dozen.every((m) => m.includes("GET /v1/items") || m.includes("最後一題")), `${dozen.length} ${dozen.join("").length}`);

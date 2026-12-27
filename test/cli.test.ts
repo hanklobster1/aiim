@@ -157,18 +157,18 @@ test("aiim setup：領到了、伺服器剛好沒有回應：兩次都說還沒�
 });
 
 test("印的字都寫完才結束：收的那一邊慢，錯誤訊息的最後一行也不會不見", { skip: process.platform === "win32" && "Windows 的管線是同步寫的" }, async () => {
-  const clog = `data:text/javascript,${encodeURIComponent('process.stderr.write("x".repeat(300000) + "\\n");')}`; // 先把管線塞滿
+  const clog = `data:text/javascript,${encodeURIComponent('process.stderr.write("x".repeat(600000) + "\\n");')}`; // 先把管線塞滿
   const p = spawn(bin, ["--import", clog, app, "setup", "--bad-flag"], { stdio: ["ignore", "ignore", "pipe"] });
   await new Promise((r) => { setTimeout(r, 1_500); }); // 它早就要結束了
   let out = "";
   p.stderr!.setEncoding("utf8").on("data", (d: string) => { out += d; });
   const [code] = await once(p, "close") as [number];
-  assert.deepEqual([code, /^x{300000}\n/.test(out), out.slice(300_000).includes("--bad-flag")], [2, true, true], out.slice(300_000));
+  assert.deepEqual([code, out.lastIndexOf("x\n"), out.slice(600_000).includes("--bad-flag")], [2, 599_999, true], out.slice(600_000));
   // 收得很慢、可是一直在收：超過五秒也等。完全沒有在收的：五秒就走，不會一直掛著
   const slow = spawn(bin, ["--import", clog, app, "setup", "--bad-flag"], { stdio: ["ignore", "ignore", "pipe"] }), began = Date.now(), gone = once(slow, "exit").then(() => Date.now() - began);
   let all = "";
-  for await (const d of slow.stderr!) all += String(d), await new Promise((r) => { setTimeout(r, 2_500); });
-  assert.deepEqual([(await gone) > 5_000, all.length > 300_000, all.slice(300_000).includes("--bad-flag")], [true, true, true], `${await gone} 毫秒、${all.length} 個字`);
+  for await (const d of slow.stderr!) all += String(d), await new Promise((r) => { setTimeout(r, 1_200); });
+  assert.deepEqual([(await gone) > 5_000, all.length > 600_000, all.slice(600_000).includes("--bad-flag")], [true, true, true], `${await gone} 毫秒、${all.length} 個字`);
   const deaf = spawn(bin, ["--import", clog, app, "setup", "--bad-flag"], { stdio: ["ignore", "ignore", "pipe"] }), from = Date.now(), [end] = await once(deaf, "exit") as [number];
   assert.ok(end === 2 && Date.now() - from < 15_000, `${end} ${Date.now() - from}`);
 });
