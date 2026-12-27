@@ -164,6 +164,13 @@ test("印的字都寫完才結束：收的那一邊慢，錯誤訊息的最後�
   p.stderr!.setEncoding("utf8").on("data", (d: string) => { out += d; });
   const [code] = await once(p, "close") as [number];
   assert.deepEqual([code, /^x{300000}\n/.test(out), out.slice(300_000).includes("--bad-flag")], [2, true, true], out.slice(300_000));
+  // 收得很慢、可是一直在收：超過五秒也等。完全沒有在收的：五秒就走，不會一直掛著
+  const slow = spawn(bin, ["--import", clog, app, "setup", "--bad-flag"], { stdio: ["ignore", "ignore", "pipe"] }), began = Date.now(), gone = once(slow, "exit").then(() => Date.now() - began);
+  let all = "";
+  for await (const d of slow.stderr!) all += String(d), await new Promise((r) => { setTimeout(r, 2_500); });
+  assert.deepEqual([(await gone) > 5_000, all.length > 300_000, all.slice(300_000).includes("--bad-flag")], [true, true, true], `${await gone} 毫秒、${all.length} 個字`);
+  const deaf = spawn(bin, ["--import", clog, app, "setup", "--bad-flag"], { stdio: ["ignore", "ignore", "pipe"] }), from = Date.now(), [end] = await once(deaf, "exit") as [number];
+  assert.ok(end === 2 && Date.now() - from < 15_000, `${end} ${Date.now() - from}`);
 });
 
 test("aiim open：一開始就連不上伺服器，十秒後說還連不上、要打什麼", async (t) => {

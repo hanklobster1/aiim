@@ -5,9 +5,8 @@ import { escapeXML, escapedCount, fenced, graphemes, oneLine, safeSeat, stripInv
 
 export const FRAME_VERSION = "aiim-agent-frame/1";
 const PER_MESSAGE = 24_000; // 聊天一則最多就這麼多：貼一大段、問題寫在最後，也整則看得到
-const SHORT = 8_000; // 全部放不下的時候，舊的先各縮成這麼多（跳脫之後的長度）
+export const SHORT = [8_000, 2_000] as const; // 全部放不下的時候，各縮成這麼多（跳脫之後的長度）。第二級：很多題一起等回答，每一題又都很長
 const TOTAL = 48_000;
-const ASKED = 6; // 一起等回答的，最多保證看得到幾題（要回的那一則之外）
 
 /** 框裡實際放的那段內文 */
 export function shownText(text: string, limit = PER_MESSAGE): { text: string; truncated: boolean } {
@@ -15,15 +14,15 @@ export function shownText(text: string, limit = PER_MESSAGE): { text: string; tr
   const g = graphemes(text);
   return { text: stripInvisible(g.length > limit ? g.slice(0, limit).join("") : text), truncated: g.length > limit };
 }
-/** 縮短的時候放前面多少個字：跳脫之後也不超過 SHORT——一個引號會變成六個字，貼一張表差好幾倍 */
-export function shortCount(text: string): number {
+/** 縮短的時候放前面多少個字：跳脫之後也不超過 limit——一個引號會變成六個字，貼一張表差好幾倍 */
+export function shortCount(text: string, limit: number = SHORT[0]): number {
   let n = 0, total = 0;
   for (const g of graphemes(text)) {
     total += escapedCount(g);
-    if (total > SHORT) return n;
+    if (total > limit) return n;
     n++;
   }
-  return SHORT; // 整則放得下，不用縮
+  return limit; // 整則放得下，不用縮
 }
 const size = (n: number): string => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : n >= 1024 ? `${Math.floor(n / 1024)} KB` : `${n} B`);
 export const attachmentLabel = (a: { name: string; size: number }): string => stripInvisible(oneLine(`${a.name}, ${size(a.size)}`, 80) ?? "");
@@ -101,21 +100,22 @@ export function turnFrame(w: Who, history: readonly SeatMessage[], o: { target?:
   const lines = base.sort((a, b) => a.seq - b.seq).map((m) => row(m));
   const count = (s: string): number => graphemes(s).length; // 一則的上限也是照看得到的字數
   let total = lines.reduce((n, l) => n + count(l.line) + 1, 0);
-  const own = lines.find((l) => l.m.seq === target?.seq), room = Math.max(TOTAL, (own ? count(own.line) + 1 : 0) + SHORT); // 它自己就塞滿了的時候，前面的至少還有這麼多
-  // 還有哪幾題在等這一次的回答：最後才縮，而且不丟——回完一起算處理過，不見了的那一題就沒有人回
-  const asked = new Set(lines.filter((l) => l.m.trigger && l !== own && (o.since !== undefined || o.asked?.(l.m.seq))).slice(-ASKED).map((l) => l.m.seq));
-  for (const later of [false, true]) for (const [i, l] of lines.entries()) { // 太長：舊的先縮短，還是放不下才從最舊的丟。要回的那則一個字都不動
-    if (total <= room) break;
-    if (l === own || asked.has(l.m.seq) !== later) continue;
-    const short = row(l.m, shortCount(textOf(l.m)));
-    total += count(short.line) - count(l.line);
-    lines[i] = short;
-  }
-  while (total > room) {
-    const i = lines.findIndex((l) => l.m.seq !== target?.seq && !asked.has(l.m.seq));
-    if (i < 0) break;
-    total -= count(lines.splice(i, 1)[0]!.line) + 1;
-  }
+  const own = lines.find((l) => l.m.seq === target?.seq), kept = own ? count(own.line) + 1 : 0, room = Math.max(TOTAL, kept + SHORT[0]); // 它自己就塞滿了的時候，前面的至少還有這麼多
+  // 還有哪幾題在等這一次的回答：別的都讓完了才縮（問題常常寫在最後），而且不丟——回完一起算處理過，不見了的那一題就沒有人回
+  const asked = new Set(lines.filter((l) => l.m.trigger && l !== own && (o.since !== undefined || o.asked?.(l.m.seq))).map((l) => l.m.seq));
+  const shrink = (waiting: boolean, limit: number, max: number): void => {
+    for (const [i, l] of lines.entries()) {
+      if (total <= max) return;
+      if (l === own || asked.has(l.m.seq) !== waiting) continue;
+      const short = row(l.m, shortCount(textOf(l.m), limit));
+      total += count(short.line) - count(l.line);
+      lines[i] = short;
+    }
+  };
+  shrink(false, SHORT[0], room); // 太長：舊的先縮短，還是放不下就從最舊的丟。要回的那則一個字都不動
+  for (let i; total > room && (i = lines.findIndex((l) => l !== own && !asked.has(l.m.seq))) >= 0; ) total -= count(lines.splice(i, 1)[0]!.line) + 1;
+  shrink(true, SHORT[0], room);
+  shrink(true, SHORT[1], kept + 2 * TOTAL); // 很多題都很長，全部加起來超過兩倍：再縮一級
   const v = values(w);
   const fallback = target?.seq ?? Math.max(0, ...recent.map((m) => m.seq));
   return {

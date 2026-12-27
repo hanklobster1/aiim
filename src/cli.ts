@@ -57,15 +57,19 @@ function plain(e: NodeJS.ErrnoException): string | undefined {
   return e.path !== undefined && ["ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM"].includes(e.code ?? "") ? `這個檔讀不到或寫不進去（空間滿了，或權限不對）：${e.path}` : undefined;
 }
 for (const s of [process.stdout, process.stderr]) s.on("error", () => {});
-const written = (s: NodeJS.WriteStream): Promise<void> => new Promise((r) => { s.write("", () => r()); });
+/** 寫完了。patience＝管線多久沒有動靜就算了（起它的程式可能根本沒有在收） */
+const written = (s: NodeJS.WriteStream, patience?: number): Promise<void> => new Promise((r) => {
+  s.write("", () => r());
+  if (patience !== undefined) (s as Partial<NodeJS.WriteStream>).setTimeout?.(patience, r); // 還在一點一點收的不算；檔案沒有這個，本來就是寫完才往下走
+});
 /**
- * 等印的字都寫完再走：管線是非同步寫的，直接 exit 會掉最後幾行。錯誤訊息那一條，起它的程式可能根本沒有在收，不一直等。
+ * 等印的字都寫完再走：管線是非同步寫的，直接 exit 會掉最後幾行。
  * Windows 上比較舊的 Node 24，剛連過網路就 process.exit 會當掉：多印一行 Assertion failed，結束碼也不對。讓它自己走完，兩秒還有東西沒關的才硬停
  */
 async function leave(code: number): Promise<void> {
   process.exitCode = code;
   await written(process.stdout);
-  await Promise.race([written(process.stderr), new Promise((r) => { setTimeout(r, 5_000).unref(); })]);
+  await written(process.stderr, 5_000);
   if (isWindows) setTimeout(() => process.exit(), 2_000).unref();
   else process.exit();
 }

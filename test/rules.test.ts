@@ -48,6 +48,11 @@ test("貼一大段、問題在最後：要回的那一則整則都在；放不�
     const all = texts.map((text, i) => ({ seq: i + 1, seat: "A", ai: false, ts: 1_798_300_000_000, text, mentions: [], owner: false, trigger: true }) as unknown as SeatMessage);
     return turnFrame({ seat: "C", ws: WS, streak: 0, budget: 30 }, all, { asked: (seq) => asked.includes(seq) }).user.split("<msg ").slice(1);
   };
+  const end = open([2, 3], log.slice(0, 8_000), `${'"A","B","C"\n'.repeat(200)}@C 請把 apple 翻成中文`, rows(820)); // 別的讓開就放得下：寫在最後的問題不能被切掉
+  assert.ok(end.length === 2 && end[0]!.includes("apple") && !cut(end[0]!), String(end.map((m) => m.length)));
+  const eight = open([1, 2, 3, 4, 5, 6, 7, 8], ...Array.from({ length: 6 }, (_, i) => `@C 第 ${i + 1} 題`), rows(200), rows(1_200)), all = Array.from({ length: 20 }, (_, i) => i + 1), dozen = open(all, ...all.slice(1).map(() => log), "@C 最後一題");
+  assert.ok(eight.length === 8 && eight[0]!.includes("第 1 題</msg>"), String(eight.length));
+  assert.ok(dozen.length === 20 && dozen.join("").length < 100_000 && dozen.every((m) => m.includes("GET /v1/items") || m.includes("最後一題")), `${dozen.length} ${dozen.join("").length}`);
   const both = open([1, 2], rows(200), rows(1_200)), busy = open([6, 7, 9], ...Array.from({ length: 5 }, () => log), "@C 第一題", rows(200), log, rows(1_200));
   assert.deepEqual([both.length, both[0]!.includes("一共有幾列？"), cut(both[0]!), both[0]!.length < 8_300, open([], rows(200), rows(1_200)).length], [2, true, true, true, 1], String(both.map((m) => m.length)));
   assert.ok(busy.some((m) => m.includes("第一題</msg>")) && busy.some((m) => m.startsWith('seq="7"')) && !busy.some((m) => m.startsWith('seq="1"')) && !cut(busy.at(-1)!), String(busy.map((m) => m.slice(0, 7))));

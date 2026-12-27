@@ -851,8 +851,9 @@ test("決定不回的那一題，前面還有一題晚到、沒回：重開不�
   fs.rmSync(hold); // 早的那一題還在想，程式就當掉了
   one.stop();
   fs.rmSync(one.answered);
-  fs.writeFileSync(hold, "");
-  const again = await open(t, r, inv, root, quiet);
+  const later = path.join(root, "go again"); // Windows 上停掉要一點時間：用同一個檔的話，舊的那個也會跟著回
+  fs.writeFileSync(later, "");
+  const again = await open(t, r, inv, root, { ...quiet, hold: later });
   await r.until(() => again.lines.some((l) => l.includes("早的 → 它決定不回")));
   await wait(700);
   assert.equal(fs.readFileSync(again.answered, "utf8"), "x", again.lines.join("\n"));

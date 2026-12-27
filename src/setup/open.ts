@@ -24,7 +24,7 @@ const install = (env: NodeJS.ProcessEnv): string => `先裝一個，再打 ${typ
 const keyGuide = ({ kind: { title, login } }: Found): string => `${title} 在這裡要用 API 金鑰；平常用帳號登入的，這裡不能用。
   1. 到 ${login.say} 拿一把
   2. ${isWindows ? `打 setx ${login.key} 你的金鑰，然後另外開一個視窗` : `打 export ${login.key}=你的金鑰（寫進 ~/.zshrc 或 ~/.bashrc，之後就不用再打）`}`;
-const UNFINISHED = "伺服器剛剛沒有回應，還沒加入完。用這份設定檔的程式一打開，就會接著做完。";
+const UNFINISHED = "還沒加入完：伺服器剛剛沒有回應，或這台存不下。用這份設定檔的程式一打開，就會接著做完。";
 /** only＝只加入、存好設定檔：接自己的程式用，不看這台有哪些 AI、也不打開 */
 export interface JoinOptions { name?: string; relay: URL; version: string; only?: boolean }
 
