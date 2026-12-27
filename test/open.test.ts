@@ -546,15 +546,18 @@ test("要貼的時候斷線，等連回來的那一段，同一席的另一台�
 });
 
 test("正在想的時候連改兩次：只照最後那一次問一次；刪掉之後又送來一次編輯：不會復活", async (t) => {
-  for (const [ops, asked] of [[["edit", "edit"], 1], [["delete", "edit"], 0]] as const) {
+  for (const [ops, answers] of [[["edit", "edit"], 1], [["delete", "edit"], 0]] as const) {
     const { r, inv, root } = await room(t), hold = path.join(root, "go"), s = await open(t, r, inv, root, { tools: [], hold, says: "NO_REPLY" });
+    const times = (file: string): number => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").length : 0), asked = (): number => times(path.join(s.bins, "asked"));
     await r.until(() => s.seat.core.e2eActive);
     const seq = r.say("B", { text: "@小明 一" }), target = r.read().find((m) => m.seq === seq)!.mid;
-    await wait(500);
+    await r.until(() => asked() === 1);
     for (const op of ops) r.say("B", { op, target, ...(op === "edit" && { text: "@小明 改過" }) });
+    await r.until(() => (answers > 0 ? asked() > 1 : s.lines.some((l) => l.includes("刪掉")))); // 前一個停好了才放行：Windows 上停掉要一點時間，不然舊的那個也會回
+    await wait(300);
     fs.writeFileSync(hold, "");
     await wait(1_500);
-    assert.equal(fs.existsSync(s.answered) ? fs.readFileSync(s.answered, "utf8").length : 0, asked, ops.join("、"));
+    assert.equal(times(s.answered), answers, ops.join("、"));
   }
 });
 
