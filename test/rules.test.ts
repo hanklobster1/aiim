@@ -11,7 +11,7 @@ import { isOldLink, parseInvite, readParams, relayURL } from "../src/net/invite.
 import { terminalReason } from "../src/room/connection.ts";
 import { backoff } from "../src/room/session.ts";
 import type { SeatMessage } from "../src/seat/core.ts";
-import { shortCount, turnFrame } from "../src/seat/frame.ts";
+import { pieces, turnFrame } from "../src/seat/frame.ts";
 import { nameMap, parseMentions } from "../src/seat/mentions.ts";
 import { InsecureFile, isWindows, readPrivate, writePrivate } from "../src/state/files.ts";
 import { acquireSeatLock } from "../src/state/lock.ts";
@@ -58,7 +58,13 @@ test("貼一大段、問題在最後：要回的那一則整則都在；放不�
   const both = open([1, 2], rows(200), rows(1_200)), busy = open([6, 7, 9], ...Array.from({ length: 5 }, () => log), "@C 第一題", rows(200), log, rows(1_200));
   assert.deepEqual([both.length, both[0]!.includes("一共有幾列？"), cut(both[0]!), both[0]!.length < 8_300, open([], rows(200), rows(1_200)).length], [2, true, true, true, 1], String(both.map((m) => m.length)));
   assert.ok(busy.some((m) => m.includes("第一題</msg>")) && busy.some((m) => m.startsWith('seq="7"')) && !busy.some((m) => m.startsWith('seq="1"')) && !cut(busy.at(-1)!), String(busy.map((m) => m.slice(0, 7))));
-  assert.deepEqual([shortCount(rows(200)) < 2_419, shortCount("字".repeat(9_000)), shortCount("短")], [true, 8_000, 8_000]);
+  assert.deepEqual([pieces("字".repeat(9_000)).map((p) => p.length), pieces("短"), pieces("字".repeat(8_000)).length, pieces(rows(200)).join("").length < 2_419], [[5_993, 1_998], ["短"], 1, true]);
+  const orders = pieces(`訂單編號,狀態,數量\n${Array.from({ length: 900 }, (_, i) => `${i + 1},"OK",10`).join("\n")}`).flatMap((p) => p.split("\n")).slice(1).map((r) => r.split(",")); // 切在整行：訂單 810 不會剩下 10
+  assert.ok(orders.length > 300 && new Set(orders.map((r) => r[0])).size === orders.length && orders.every((r) => r[2] === "10") && orders.at(-1)![0] === "900", String(orders.length));
+  const wide = pieces(`@C 這一行很長\n${"x".repeat(20_000)}\n最後一行`); // 一行就很長的照樣留著，標出來是半行
+  assert.ok(wide[0]!.length > 5_900 && wide[0]!.endsWith("x…") && wide[1]!.startsWith("…x") && wide[1]!.endsWith("\n最後一行") && wide[1]!.length > 1_900, String(wide.map((p) => p.length)));
+  const csv = open([1, 2, 3], `@C 請解釋第一份表的欄名\n${'"SKU0001","blue","10"\n'.repeat(300)}`, `${'"SKU0001","east","10"\n'.repeat(650)}@C 請把第二份表的欄名翻成日文`, "@C 兩份請分開回答"); // 要縮的那一題，問題寫在最後面
+  assert.ok(csv.length === 3 && csv[0]!.includes("請解釋第一份表的欄名") && csv[1]!.includes("\n<cut/>\n") && csv[1]!.includes("@C 請把第二份表的欄名翻成日文</msg>"), String(csv.map((m) => m.length)));
 });
 
 test("ComSpec 是空的（有人清掉了）：.cmd 檔照樣用 cmd.exe 起", async () => {

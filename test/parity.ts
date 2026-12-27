@@ -19,7 +19,7 @@ import { decodeCard, decodeGrants, mayRead } from "../src/seat/card.ts";
 import { chunk } from "../src/seat/chunk.ts";
 import { blocked } from "../src/seat/content-filter.ts";
 import { SeatCore } from "../src/seat/core.ts";
-import { attachmentLabel, shownText } from "../src/seat/frame.ts";
+import { attachmentLabel, pieces, shownText } from "../src/seat/frame.ts";
 import { addressesLoosely, type Addressee } from "../src/seat/loose-mention.ts";
 import { nameMap, parseMentions } from "../src/seat/mentions.ts";
 import { cleanOutput, cleanText, displayName, escapeXML, fenced, graphemes, stripInvisible } from "../src/seat/text.ts";
@@ -51,6 +51,7 @@ const text: Record<string, Run> = {
   chunk: ({ s }) => withSwiftNotice(chunk(s)),
   clean: ({ s }) => cleanOutput(s),
   blocked: ({ s }) => blocked(s),
+  pieces: ({ s, limit }) => pieces(s, limit as number | undefined),
   shown: ({ s, limit }) => { const r = shownText(s, limit as number | undefined); return [r.text, r.truncated]; },
   meta: ({ s, max }) => metaValue(s, max as number | undefined),
   content: ({ s }) => { const r = pushContent(s); return [r.content, r.truncated]; },
@@ -223,7 +224,7 @@ function eventName(e: RoomEvent): unknown[] | undefined {
   }
 }
 /**
- * 名冊裡誰在線、讀到哪是一次來一批，Swift 照字典的順序報（每次不同）：排好再比。
+ * 名冊裡誰在線、讀到哪是一次來一批，Swift 照字典的順序報（每次不同）；連著好幾句的提示，各等各的席位資料，Swift 自己每次的先後也不同：排好再比。
  * loose：席位資料要另外去拿的，哪一份先拿到不一定，扣著的那幾則就照不同的先後出來：不比先後，「有幾則看不到」只比有沒有
  */
 function sorted(events: unknown[][], loose: boolean): unknown[][] {
@@ -231,7 +232,7 @@ function sorted(events: unknown[][], loose: boolean): unknown[][] {
   if (loose) return [...events.filter((e) => !lost(e)).map((e) => JSON.stringify(e)).sort().map((s) => JSON.parse(s) as unknown[]), ...(events.some(lost) ? [["error", "messages_unreadable"]] : [])];
   for (const e of events) {
     let i = out.length;
-    if (e[0] === "presence" || e[0] === "read") while (i > 0 && out[i - 1]![0] === e[0] && String(out[i - 1]![1]) > String(e[1])) i--;
+    if (e[0] === "presence" || e[0] === "read" || e[0] === "error") while (i > 0 && out[i - 1]![0] === e[0] && String(out[i - 1]![1]) > String(e[1])) i--;
     out.splice(i, 0, e);
   }
   return out;

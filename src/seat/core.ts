@@ -6,7 +6,7 @@ import type { Answer, SeatState } from "../state/seat-state.ts";
 import type { SeatCard } from "./card.ts";
 import { addressesLoosely } from "./loose-mention.ts";
 import { nameMap, parseMentions } from "./mentions.ts";
-import { SHORT, applies, attachmentLabel, shortCount, shownText, turnFrame } from "./frame.ts";
+import { SHORT, applies, attachmentLabel, pieces, shownText, turnFrame } from "./frame.ts";
 import { safeSeat, stripInvisible, trim } from "./text.ts";
 import { RateLimiter, TriggerGuard, decide, fires, guardDefaults, type GuardConfig, type Mode } from "./trigger.ts";
 
@@ -395,7 +395,8 @@ export class SeatCore {
     const others = this.#members.filter((s) => s !== this.cfg.seat && s !== m.from).flatMap((s) => [s, this.#names.get(s) ?? ""]);
     const mine = { seat: this.cfg.seat, name: this.#names.get(this.cfg.seat), others };
     if (addressesLoosely(visible, mine)) return true;
-    for (const shown of [shownText(m.text), ...SHORT.map((n) => shownText(m.text, shortCount(m.text, n)))]) if (shown.truncated && addressesLoosely(shown.text, mine)) return true; // 框裡被截斷後剩下的那一段也看：全文是 @Claude，剩下的可能是 @C
+    const whole = shownText(m.text), cut = SHORT.map((n) => pieces(m.text, n)).filter((p) => p.length > 1).flat().map(stripInvisible);
+    if ([...(whole.truncated ? [whole.text] : []), ...cut].some((x) => addressesLoosely(x, mine))) return true; // 框裡被截斷後剩下的那幾段也看：全文是 @Claude，剩下的可能是 @C
     return m.att !== undefined && (addressesLoosely(m.att.name, mine) || addressesLoosely(attachmentLabel(m.att), mine));
   }
 

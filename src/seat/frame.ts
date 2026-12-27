@@ -14,15 +14,25 @@ export function shownText(text: string, limit = PER_MESSAGE): { text: string; tr
   const g = graphemes(text);
   return { text: stripInvisible(g.length > limit ? g.slice(0, limit).join("") : text), truncated: g.length > limit };
 }
-/** 縮短的時候放前面多少個字：跳脫之後也不超過 limit——一個引號會變成六個字，貼一張表差好幾倍 */
-export function shortCount(text: string, limit: number = SHORT[0]): number {
-  let n = 0, total = 0;
-  for (const g of graphemes(text)) {
-    total += escapedCount(g);
-    if (total > limit) return n;
-    n++;
-  }
-  return limit; // 整則放得下，不用縮
+/** 兩段中間放的。內文裡的 < 都跳脫過，別人造不出這一個 */
+const CUT = "\n<cut/>\n";
+const isNewline = (g: string | undefined): boolean => g === "\n" || g === "\r\n" || g === "\r";
+/**
+ * 縮短：留開頭四分之三、結尾四分之一——貼一大段的人，問題不是寫在最前面就是寫在最後面。字數照跳脫之後算（一個引號會變成六個字，貼一張表差好幾倍），
+ * 連中間的記號一起不超過 limit。切在一行中間就退到整行，最多讓出四分之一：訂單 810 切成 10，看起來是另一筆；退不到的加「…」。只有一段＝整則放得下
+ */
+export function pieces(text: string, limit: number = SHORT[0]): string[] {
+  if (text.length * 6 <= limit) return [text];
+  const all = graphemes(text), fitting = (from: readonly string[], room: number): number => {
+    let total = 0;
+    const i = from.findIndex((g) => (total += escapedCount(g)) > room);
+    return i < 0 ? from.length : i;
+  };
+  if (fitting(all, limit) === all.length) return [text];
+  const room = limit - CUT.length - 2, head = fitting(all, Math.floor((room * 3) / 4)), tail = all.length - fitting(all.toReversed(), Math.floor(room / 4));
+  const back = head - Math.floor(head / 4), end = isNewline(all[head]) ? head : back + all.slice(back, head).findLastIndex(isNewline);
+  const start = isNewline(all[tail - 1]) ? tail : tail + 1 + all.slice(tail, tail + Math.floor((all.length - tail) / 4)).findIndex(isNewline);
+  return [end >= back ? all.slice(0, end).join("") : `${all.slice(0, head).join("")}…`, start > tail || isNewline(all[tail - 1]) ? all.slice(start).join("") : `…${all.slice(tail).join("")}`];
 }
 const size = (n: number): string => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : n >= 1024 ? `${Math.floor(n / 1024)} KB` : `${n} B`);
 export const attachmentLabel = (a: { name: string; size: number }): string => stripInvisible(oneLine(`${a.name}, ${size(a.size)}`, 80) ?? "");
@@ -78,13 +88,13 @@ export function values(w: Who): Record<string, string> {
 }
 const attr = (s: string): string => fenced(escapeXML(s), '="', '"');
 
-function render(m: SeatMessage, text: string, limit?: number): string {
-  const shown = shownText(text, limit), name = oneLine(m.name, 32);
+function render(m: SeatMessage, text: string, short?: number): string {
+  const whole = shownText(text), parts = short === undefined ? [whole.text] : pieces(text, short), name = oneLine(m.name, 32);
   const a = [
     `seq="${m.seq}" seat="${safeSeat(m.seat)}"`, name && `name="${attr(name)}"`, `ai="${m.ai}" owner="${m.owner && !m.ai}"`, `time="${localTime(m.ts)}"`,
-    m.replyTo !== undefined && `reply_to="${m.replyTo}"`, m.attachment && `att="${attr(attachmentLabel(m.attachment))}"`, shown.truncated && 'truncated="true"',
+    m.replyTo !== undefined && `reply_to="${m.replyTo}"`, m.attachment && `att="${attr(attachmentLabel(m.attachment))}"`, (short === undefined ? whole.truncated : parts.length > 1) && 'truncated="true"',
   ].filter(Boolean).join(" ");
-  return `<msg ${a}>${fenced(escapeXML(shown.text), ">", "</msg>")}</msg>`;
+  return `<msg ${a}>${fenced(parts.map(escapeXML).join(CUT), ">", "</msg>")}</msg>`;
 }
 
 /** 這一輪要給 agent 的：target＝要回的那則（沒給＝最新）。被作者刪掉了就不放，targetDeleted 讓外掛換一則或略過。keep＝排隊的時候留著的那一則：紀錄只有最近的，可能已經沒有它了 */
@@ -96,7 +106,7 @@ export function turnFrame(w: Who, history: readonly SeatMessage[], o: { target?:
   const target = log.find((m) => m.seq === upto && !m.op), targetDeleted = deleted.has(upto);
   const recent = log.filter((m) => !m.op && m.seq <= upto && m.seq > (o.since ?? -1)).slice(-(o.context ?? 20)), base = recent.filter((m) => !deleted.has(m.seq));
   if (target && !targetDeleted && !base.includes(target)) base.push(target);
-  const textOf = (m: SeatMessage): string => edits.get(m.seq)?.text ?? m.text, row = (m: SeatMessage, limit?: number): { m: SeatMessage; line: string } => ({ m, line: render(m, textOf(m), limit) });
+  const textOf = (m: SeatMessage): string => edits.get(m.seq)?.text ?? m.text, row = (m: SeatMessage, short?: number): { m: SeatMessage; line: string } => ({ m, line: render(m, textOf(m), short) });
   const lines = base.sort((a, b) => a.seq - b.seq).map((m) => row(m));
   const count = (s: string): number => graphemes(s).length; // 一則的上限也是照看得到的字數
   let total = lines.reduce((n, l) => n + count(l.line) + 1, 0);
@@ -107,7 +117,7 @@ export function turnFrame(w: Who, history: readonly SeatMessage[], o: { target?:
     const these = lines.flatMap((l, i) => (l !== own && asked.has(l.m.seq) === waiting ? [{ i, l, size: count(l.line) }] : []));
     for (const { i, l, size } of waiting ? these.sort((a, b) => b.size - a.size || a.i - b.i) : these) {
       if (total <= max) return;
-      const short = row(l.m, shortCount(textOf(l.m), limit));
+      const short = row(l.m, limit);
       total += count(short.line) - size;
       lines[i] = short;
     }
