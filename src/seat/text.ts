@@ -17,8 +17,11 @@ const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u
 export const stripInvisible = (s: string): string => s.replace(INVISIBLE, (c) => (c === "\n" || c === "\t" ? c : c === "\r" ? "\n" : ""));
 
 /** XML 跳脫；經 NFKC 會變成 < > & " 的全形與小型字一起處理 */
-export const escapeXML = (s: string): string =>
-  stripInvisible(s).replace(/[&\uff06\ufe60]/g, "&amp;").replace(/[<\uff1c\ufe64]/g, "&lt;").replace(/[>\uff1e\ufe65]/g, "&gt;").replace(/["\uff02]/g, "&quot;");
+const ENTITY: Record<string, string> = { "&": "&amp;", "\uff06": "&amp;", "\ufe60": "&amp;", "<": "&lt;", "\uff1c": "&lt;", "\ufe64": "&lt;", ">": "&gt;", "\uff1e": "&gt;", "\ufe65": "&gt;", '"': "&quot;", "\uff02": "&quot;" };
+const SPECIAL = new RegExp(`[${Object.keys(ENTITY).join("")}]`, "g");
+export const escapeXML = (s: string): string => stripInvisible(s).replace(SPECIAL, (c) => ENTITY[c]!);
+/** 這個字跳脫之後最多佔幾個字（看不見的會拿掉，照樣算一個） */
+export const escapedCount = (g: string): number => (g.match(SPECIAL) ?? []).reduce((n, c) => n + ENTITY[c]!.length - 1, 1);
 
 /** 內容的頭尾不能跟標籤黏成同一個字（組合字元開頭時 `>` 會變成 `≯`）：黏住就補一個虛線圈 */
 export function fenced(content: string, left: string, right: string): string {

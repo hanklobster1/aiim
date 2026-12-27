@@ -36,7 +36,7 @@ export function cmdLine(file: string, args: readonly string[]): string {
 }
 export function start(file: string, { args, env }: Pick<Call, "args" | "env">, base: NodeJS.ProcessEnv, stdio: "pipe" | "inherit", cwd?: string): ChildProcess {
   const shim = /\.(cmd|bat)$/i.test(file), full = Object.fromEntries(Object.entries({ ...base, ...env }).filter(([, v]) => v !== undefined));
-  const [bin, list] = shim ? [process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", cmdLine(file, args)]] : [file, args];
+  const [bin, list] = shim ? [process.env.ComSpec?.trim() || "cmd.exe", ["/d", "/s", "/c", cmdLine(file, args)]] : [file, args];
   return spawn(bin, list, { env: full, cwd, stdio, windowsVerbatimArguments: shim, windowsHide: true, detached: !isWindows && stdio === "pipe" });
 }
 /** 連它自己起的程式一起停。它自己結束了、起的程式還開著管線的，不等 */

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { start } from "../src/agents/run.ts";
 import { parseSeat } from "../src/config.ts";
 import { UNSURE, WHAT_TO_DO, whatToDo } from "../src/doors/mcp-text.ts";
 import * as handoff from "../src/net/handoff.ts";
@@ -10,7 +11,7 @@ import { isOldLink, parseInvite, readParams, relayURL } from "../src/net/invite.
 import { terminalReason } from "../src/room/connection.ts";
 import { backoff } from "../src/room/session.ts";
 import type { SeatMessage } from "../src/seat/core.ts";
-import { turnFrame } from "../src/seat/frame.ts";
+import { shortCount, turnFrame } from "../src/seat/frame.ts";
 import { nameMap, parseMentions } from "../src/seat/mentions.ts";
 import { InsecureFile, isWindows, readPrivate, writePrivate } from "../src/state/files.ts";
 import { acquireSeatLock } from "../src/state/lock.ts";
@@ -42,6 +43,28 @@ test("貼一大段、問題在最後：要回的那一則整則都在；放不�
   assert.ok(many.length >= 2 && many.length <= 4 && many.join("").length < 50_000 && whole(many.at(-1)), String(many.map((m) => m.length)));
   const table = frame("@C 請把 apple 翻成中文", `@C 一共有幾列？\n${'"A","B","C"\n'.repeat(1_900)}`); // 引號跳脫之後，後面那一題自己就塞滿了
   assert.ok(table.length === 2 && table[0]!.includes("apple") && table[1]!.length > 48_000, String(table.map((m) => m.length)));
+  // 兩題都貼表格：前面那一題跳脫之後自己就超過 8,000 字。還在等回答的只縮短，不丟；別的話先讓位
+  const rows = (n: number): string => `@C 一共有幾列？\n${'"A","B","C"\n'.repeat(n)}`, open = (asked: number[], ...texts: string[]): string[] => {
+    const all = texts.map((text, i) => ({ seq: i + 1, seat: "A", ai: false, ts: 1_798_300_000_000, text, mentions: [], owner: false, trigger: true }) as unknown as SeatMessage);
+    return turnFrame({ seat: "C", ws: WS, streak: 0, budget: 30 }, all, { asked: (seq) => asked.includes(seq) }).user.split("<msg ").slice(1);
+  };
+  const both = open([1, 2], rows(200), rows(1_200)), busy = open([6, 7, 9], ...Array.from({ length: 5 }, () => log), "@C 第一題", rows(200), log, rows(1_200));
+  assert.deepEqual([both.length, both[0]!.includes("一共有幾列？"), cut(both[0]!), both[0]!.length < 8_300, open([], rows(200), rows(1_200)).length], [2, true, true, true, 1], String(both.map((m) => m.length)));
+  assert.ok(busy.some((m) => m.includes("第一題</msg>")) && busy.some((m) => m.startsWith('seq="7"')) && !busy.some((m) => m.startsWith('seq="1"')) && !cut(busy.at(-1)!), String(busy.map((m) => m.slice(0, 7))));
+  assert.deepEqual([shortCount(rows(200)) < 2_419, shortCount("字".repeat(9_000)), shortCount("短")], [true, 8_000, 8_000]);
+});
+
+test("ComSpec 是空的（有人清掉了）：.cmd 檔照樣用 cmd.exe 起", async () => {
+  const was = process.env.ComSpec;
+  process.env.ComSpec = " ";
+  try {
+    const p = start("codex.cmd", { args: [] }, {}, "pipe");
+    assert.equal(p.spawnfile, "cmd.exe");
+    await new Promise((r) => { p.on("error", r).on("close", r); });
+  } finally {
+    if (was === undefined) delete process.env.ComSpec;
+    else process.env.ComSpec = was;
+  }
 });
 
 test("邀請連結：附了給 AI 的席位就用那一席；格式有一處不對就不收", () => {

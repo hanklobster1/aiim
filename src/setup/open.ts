@@ -4,7 +4,7 @@ import path from "node:path";
 import { vendorOf, type AgentKind, type Place } from "../agents/kinds.ts";
 import { AgentError, dropWorkDir, findAgents, hasKey, isLoggedIn, login, onPath, workDir, type Found } from "../agents/run.ts";
 import { str } from "../bytes.ts";
-import { UsageError, parseSeat } from "../config.ts";
+import { UsageError, joining, parseSeat } from "../config.ts";
 import { RELAY } from "../site.ts";
 import { Answerer, DAILY } from "../doors/answer.ts";
 import { AgentSeat, SeatInUse } from "../seat/agent-seat.ts";
@@ -24,6 +24,7 @@ const install = (env: NodeJS.ProcessEnv): string => `先裝一個，再打 ${typ
 const keyGuide = ({ kind: { title, login } }: Found): string => `${title} 在這裡要用 API 金鑰；平常用帳號登入的，這裡不能用。
   1. 到 ${login.say} 拿一把
   2. ${isWindows ? `打 setx ${login.key} 你的金鑰，然後另外開一個視窗` : `打 export ${login.key}=你的金鑰（寫進 ~/.zshrc 或 ~/.bashrc，之後就不用再打）`}`;
+const UNFINISHED = "伺服器剛剛沒有回應，還沒加入完。用這份設定檔的程式一打開，就會接著做完。";
 /** only＝只加入、存好設定檔：接自己的程式用，不看這台有哪些 AI、也不打開 */
 export interface JoinOptions { name?: string; relay: URL; version: string; only?: boolean }
 
@@ -60,7 +61,7 @@ export async function join(text: string, env: NodeJS.ProcessEnv, o: JoinOptions)
   }
   const j = await saveSeat(inv, root, client, displayName(name || usual) ?? usual);
   if (id) keepClaimed(root, id, { at: Date.now(), seat: path.basename(j.dir) });
-  console.log(j.pending ? "加入好了（伺服器剛剛沒有回應，等一下會自動補完）。" : "加入好了，這組代碼已經作廢。");
+  console.log(!j.pending ? "加入好了，這組代碼已經作廢。" : o.only ? UNFINISHED : "加入好了（伺服器剛剛沒有回應，等一下會自動補完）。");
   if (o.only) return console.log(`設定檔：${j.room}`), 0;
   if (found.length === 0) return console.log(`裝好 AI 之後，打：\n  ${typed(env)}`), 0;
   if (canAsk()) return open(undefined, env, o.version, found, j.dir);
@@ -72,7 +73,7 @@ export async function join(text: string, env: NodeJS.ProcessEnv, o: JoinOptions)
 async function again(dir: string, env: NodeJS.ProcessEnv, o: JoinOptions): Promise<number> {
   const seat = savedSeats(dataDir(env)).find((s) => s.dir === dir);
   if (!seat) throw new UsageError("這一行在這台用過了，可是那一席的設定讀不到。打 aiim doctor 看哪裡不對");
-  console.log(`這一行在這台用過了，已經加入「${seat.title}」。`);
+  console.log(o.only && joining(seat.room).length > 0 ? UNFINISHED : `這一行在這台用過了，已經加入「${seat.title}」。`);
   if (o.only) return console.log(`設定檔：${path.join(dir, "room.json")}`), 0;
   if (canAsk()) return open(undefined, env, o.version, undefined, dir);
   console.log(`要讓它進房，打：\n  ${typed(env)}`);

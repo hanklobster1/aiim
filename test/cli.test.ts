@@ -147,6 +147,25 @@ test("Gemini CLI 沒有 API 金鑰：還沒加入就說怎麼設，位子留著�
   assert.match(`${p.code} ${p.out}`, /^1 [\s\S]*要用 API 金鑰[\s\S]*再打一次/);
 });
 
+test("aiim setup：領到了、伺服器剛好沒有回應：兩次都說還沒加入完，不說已經加入", async (t) => {
+  const h = await home(t), code = await codeFor(h), run = (): Promise<string> => aiim(["setup", code, "--relay", h.url], h.env).then((r) => `${r.code} ${r.out}`);
+  h.r.answers = [{ path: /\/token$/, status: 503, body: { error: "workspace_unavailable" } }];
+  for (const out of [await run(), await run()]) {
+    assert.match(out, /^0 [\s\S]*還沒加入完[\s\S]*接著做完[\s\S]*設定檔：.+room\.json/);
+    assert.doesNotMatch(out, /加入好了|已經加入/);
+  }
+});
+
+test("印的字都寫完才結束：收的那一邊慢，錯誤訊息的最後一行也不會不見", { skip: process.platform === "win32" && "Windows 的管線是同步寫的" }, async () => {
+  const clog = `data:text/javascript,${encodeURIComponent('process.stderr.write("x".repeat(300000) + "\\n");')}`; // 先把管線塞滿
+  const p = spawn(bin, ["--import", clog, app, "setup", "--bad-flag"], { stdio: ["ignore", "ignore", "pipe"] });
+  await new Promise((r) => { setTimeout(r, 1_500); }); // 它早就要結束了
+  let out = "";
+  p.stderr!.setEncoding("utf8").on("data", (d: string) => { out += d; });
+  const [code] = await once(p, "close") as [number];
+  assert.deepEqual([code, /^x{300000}\n/.test(out), out.slice(300_000).includes("--bad-flag")], [2, true, true], out.slice(300_000));
+});
+
 test("aiim open：一開始就連不上伺服器，十秒後說還連不上、要打什麼", async (t) => {
   const h = await home(t);
   fakeAgent(path.join(h.env.AIIM_DATA_DIR!, "bin"), "claude", { tools: [] });

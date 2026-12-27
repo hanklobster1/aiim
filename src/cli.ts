@@ -57,16 +57,20 @@ function plain(e: NodeJS.ErrnoException): string | undefined {
   return e.path !== undefined && ["ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM"].includes(e.code ?? "") ? `這個檔讀不到或寫不進去（空間滿了，或權限不對）：${e.path}` : undefined;
 }
 for (const s of [process.stdout, process.stderr]) s.on("error", () => {});
+const written = (s: NodeJS.WriteStream): Promise<void> => new Promise((r) => { s.write("", () => r()); });
 /**
- * 等 stdout 寫完再走：管線在有的平台上是非同步寫的，直接 exit 會掉最後幾行。
+ * 等印的字都寫完再走：管線是非同步寫的，直接 exit 會掉最後幾行。錯誤訊息那一條，起它的程式可能根本沒有在收，不一直等。
  * Windows 上比較舊的 Node 24，剛連過網路就 process.exit 會當掉：多印一行 Assertion failed，結束碼也不對。讓它自己走完，兩秒還有東西沒關的才硬停
  */
-function leave(code: number): void {
+async function leave(code: number): Promise<void> {
   process.exitCode = code;
-  process.stdout.write("", () => (isWindows ? void setTimeout(() => process.exit(), 2_000).unref() : process.exit(code)));
+  await written(process.stdout);
+  await Promise.race([written(process.stderr), new Promise((r) => { setTimeout(r, 5_000).unref(); })]);
+  if (isWindows) setTimeout(() => process.exit(), 2_000).unref();
+  else process.exit();
 }
-main(process.argv.slice(2)).then(leave, (e: Error) => {
+void main(process.argv.slice(2)).then(leave, (e: Error) => {
   const known = plain(e);
   console.error(known ?? e.stack);
-  leave(known === undefined ? 1 : 2);
+  return leave(known === undefined ? 1 : 2);
 });

@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix: { os: [ubuntu-latest, windows-latest, macos-latest], node: ["24.15", "26"] }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults: { run: { shell: bash } }
     env: { AIIM_TEST_PATH: "1" } # these machines are thrown away, so the Windows tests may change the PATH
     steps:

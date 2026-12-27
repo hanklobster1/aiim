@@ -6,7 +6,7 @@ import type { Answer, SeatState } from "../state/seat-state.ts";
 import type { SeatCard } from "./card.ts";
 import { addressesLoosely } from "./loose-mention.ts";
 import { nameMap, parseMentions } from "./mentions.ts";
-import { SHORT, applies, attachmentLabel, shownText, turnFrame } from "./frame.ts";
+import { applies, attachmentLabel, shortCount, shownText, turnFrame } from "./frame.ts";
 import { safeSeat, stripInvisible, trim } from "./text.ts";
 import { RateLimiter, TriggerGuard, decide, fires, guardDefaults, type GuardConfig, type Mode } from "./trigger.ts";
 
@@ -395,7 +395,7 @@ export class SeatCore {
     const others = this.#members.filter((s) => s !== this.cfg.seat && s !== m.from).flatMap((s) => [s, this.#names.get(s) ?? ""]);
     const mine = { seat: this.cfg.seat, name: this.#names.get(this.cfg.seat), others };
     if (addressesLoosely(visible, mine)) return true;
-    for (const shown of [shownText(m.text), shownText(m.text, SHORT)]) if (shown.truncated && addressesLoosely(shown.text, mine)) return true; // 框裡被截斷後剩下的那一段也看：全文是 @Claude，剩下的可能是 @C
+    for (const shown of [shownText(m.text), shownText(m.text, shortCount(m.text))]) if (shown.truncated && addressesLoosely(shown.text, mine)) return true; // 框裡被截斷後剩下的那一段也看：全文是 @Claude，剩下的可能是 @C
     return m.att !== undefined && (addressesLoosely(m.att.name, mine) || addressesLoosely(attachmentLabel(m.att), mine));
   }
 
@@ -437,6 +437,10 @@ export class SeatCore {
     this.#dropLate((s) => s === seq);
     this.#handled.add(seq);
     if (this.#handled.size > 4096) this.#handled.delete(this.#handled.values().next().value!);
+  }
+  /** 門還沒說處理完的 */
+  #isOpen(seq: number): boolean {
+    return !this.#handled.has(seq) && (seq > (this.state.lastSeenSeq ?? 0) || this.state.lateUnackedSeqs?.includes(seq) === true);
   }
   /** 呼叫端確認處理到 seq：回要轉給伺服器的位置（夾在真的看過的範圍內）。pending＝連線上還沒解開的 */
   acked(seq: number, pending: readonly number[]): number | undefined {
@@ -646,6 +650,6 @@ export class SeatCore {
   frame(room: { ws: string; title?: string }, turn: Parameters<typeof turnFrame>[2]): ReturnType<typeof turnFrame> {
     const { seat, ownerSeat } = this.cfg;
     const ownerName = this.#cards.get(seat)?.owner ?? (ownerSeat === undefined ? undefined : this.#names.get(ownerSeat));
-    return turnFrame({ seat, name: this.#names.get(seat), ownerSeat, ownerName, room: room.title, ws: room.ws, streak: this.streak, budget: this.#policy.aiTurnBudget }, this.#log, turn, new Set([...this.removed, ...this.#withdrawn]));
+    return turnFrame({ seat, name: this.#names.get(seat), ownerSeat, ownerName, room: room.title, ws: room.ws, streak: this.streak, budget: this.#policy.aiTurnBudget }, this.#log, { asked: (seq) => this.#isOpen(seq), ...turn }, new Set([...this.removed, ...this.#withdrawn]));
   }
 }

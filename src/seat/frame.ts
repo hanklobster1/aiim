@@ -1,18 +1,29 @@
 // 交給 agent 的進房框架：守則＋房間訊息。內文與屬性都跳脫，造不出假的標籤。文案由 scripts/gen-prompts.mjs 從定稿產生。
 import { PROMPTS } from "../doors/prompts.ts";
 import type { SeatMessage } from "./core.ts";
-import { escapeXML, fenced, graphemes, oneLine, safeSeat, stripInvisible } from "./text.ts";
+import { escapeXML, escapedCount, fenced, graphemes, oneLine, safeSeat, stripInvisible } from "./text.ts";
 
 export const FRAME_VERSION = "aiim-agent-frame/1";
 const PER_MESSAGE = 24_000; // 聊天一則最多就這麼多：貼一大段、問題寫在最後，也整則看得到
-export const SHORT = 8_000; // 全部放不下的時候，舊的先各縮成這麼多
+const SHORT = 8_000; // 全部放不下的時候，舊的先各縮成這麼多（跳脫之後的長度）
 const TOTAL = 48_000;
+const ASKED = 6; // 一起等回答的，最多保證看得到幾題（要回的那一則之外）
 
 /** 框裡實際放的那段內文 */
 export function shownText(text: string, limit = PER_MESSAGE): { text: string; truncated: boolean } {
   if (text.length <= limit) return { text: stripInvisible(text), truncated: false };
   const g = graphemes(text);
   return { text: stripInvisible(g.length > limit ? g.slice(0, limit).join("") : text), truncated: g.length > limit };
+}
+/** 縮短的時候放前面多少個字：跳脫之後也不超過 SHORT——一個引號會變成六個字，貼一張表差好幾倍 */
+export function shortCount(text: string): number {
+  let n = 0, total = 0;
+  for (const g of graphemes(text)) {
+    total += escapedCount(g);
+    if (total > SHORT) return n;
+    n++;
+  }
+  return SHORT; // 整則放得下，不用縮
 }
 const size = (n: number): string => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : n >= 1024 ? `${Math.floor(n / 1024)} KB` : `${n} B`);
 export const attachmentLabel = (a: { name: string; size: number }): string => stripInvisible(oneLine(`${a.name}, ${size(a.size)}`, 80) ?? "");
@@ -78,7 +89,7 @@ function render(m: SeatMessage, text: string, limit?: number): string {
 }
 
 /** 這一輪要給 agent 的：target＝要回的那則（沒給＝最新）。被作者刪掉了就不放，targetDeleted 讓外掛換一則或略過。keep＝排隊的時候留著的那一則：紀錄只有最近的，可能已經沒有它了 */
-export function turnFrame(w: Who, history: readonly SeatMessage[], o: { target?: number; since?: number; context?: number; keep?: SeatMessage }, removed: ReadonlySet<number> = new Set()): { system: string; user: string; targetDeleted: boolean } {
+export function turnFrame(w: Who, history: readonly SeatMessage[], o: { target?: number; since?: number; context?: number; keep?: SeatMessage; asked?: (seq: number) => boolean }, removed: ReadonlySet<number> = new Set()): { system: string; user: string; targetDeleted: boolean } {
   const { keep } = o, log = keep && !history.some((m) => m.seq === keep.seq) ? [...history, keep].sort((a, b) => a.seq - b.seq) : history;
   const upto = o.target ?? log.at(-1)?.seq ?? 0;
   const { edits, deleted } = foldEdits(log);
@@ -86,20 +97,22 @@ export function turnFrame(w: Who, history: readonly SeatMessage[], o: { target?:
   const target = log.find((m) => m.seq === upto && !m.op), targetDeleted = deleted.has(upto);
   const recent = log.filter((m) => !m.op && m.seq <= upto && m.seq > (o.since ?? -1)).slice(-(o.context ?? 20)), base = recent.filter((m) => !deleted.has(m.seq));
   if (target && !targetDeleted && !base.includes(target)) base.push(target);
-  const row = (m: SeatMessage, limit?: number): { m: SeatMessage; line: string } => ({ m, line: render(m, edits.get(m.seq)?.text ?? m.text, limit) });
+  const textOf = (m: SeatMessage): string => edits.get(m.seq)?.text ?? m.text, row = (m: SeatMessage, limit?: number): { m: SeatMessage; line: string } => ({ m, line: render(m, textOf(m), limit) });
   const lines = base.sort((a, b) => a.seq - b.seq).map((m) => row(m));
   const count = (s: string): number => graphemes(s).length; // 一則的上限也是照看得到的字數
   let total = lines.reduce((n, l) => n + count(l.line) + 1, 0);
-  const own = lines.find((l) => l.m.seq === target?.seq), room = Math.max(TOTAL, (own ? count(own.line) + 1 : 0) + SHORT); // 它自己就塞滿了的時候，前面的至少還有這麼多：剛剛才問的上一題不能跟著不見
-  for (const [i, l] of lines.entries()) { // 太長：舊的先縮短，還是放不下才從最舊的丟。要回的那則一個字都不動
+  const own = lines.find((l) => l.m.seq === target?.seq), room = Math.max(TOTAL, (own ? count(own.line) + 1 : 0) + SHORT); // 它自己就塞滿了的時候，前面的至少還有這麼多
+  // 還有哪幾題在等這一次的回答：最後才縮，而且不丟——回完一起算處理過，不見了的那一題就沒有人回
+  const asked = new Set(lines.filter((l) => l.m.trigger && l !== own && (o.since !== undefined || o.asked?.(l.m.seq))).slice(-ASKED).map((l) => l.m.seq));
+  for (const later of [false, true]) for (const [i, l] of lines.entries()) { // 太長：舊的先縮短，還是放不下才從最舊的丟。要回的那則一個字都不動
     if (total <= room) break;
-    if (l.m.seq === target?.seq) continue;
-    const short = row(l.m, SHORT);
+    if (l === own || asked.has(l.m.seq) !== later) continue;
+    const short = row(l.m, shortCount(textOf(l.m)));
     total += count(short.line) - count(l.line);
     lines[i] = short;
   }
   while (total > room) {
-    const i = lines.findIndex((l) => l.m.seq !== target?.seq);
+    const i = lines.findIndex((l) => l.m.seq !== target?.seq && !asked.has(l.m.seq));
     if (i < 0) break;
     total -= count(lines.splice(i, 1)[0]!.line) + 1;
   }
